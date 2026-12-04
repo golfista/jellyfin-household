@@ -3,6 +3,14 @@
     "guid": "77b3f852-ba1f-457e-b489-5ae6c15bd790",
     "versions": [
       {
+        "version": "0.9.6.0",
+        "changelog": "Neutral merge label; README privacy section; licence in the zip.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/golfista/jellyfin-household/releases/download/v0.9.6.0/household_0.9.6.0.zip",
+        "checksum": "4460bc7b1da6539d099a174234d61291",
+        "timestamp": "2026-12-04T23:22:11Z"
+      },
+      {
         "version": "0.9.5.0",
         "changelog": "First public release.",
         "targetAbi": "12.4.0.0",
