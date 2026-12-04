@@ -1,0 +1,20 @@
+[
+  {
+    "guid": "77b3f852-ba1f-457e-b489-5ae6c15bd790",
+    "versions": [
+      {
+        "version": "0.9.5.0",
+        "changelog": "First public release.",
+        "targetAbi": "12.4.0.0",
+        "sourceUrl": "https://github.com/golfista/jellyfin-household/releases/download/v0.9.5.0/household_0.9.5.0.zip",
+        "checksum": "98f24885df267e0c90deb4fdec0baf71",
+        "timestamp": "2026-12-04T23:12:23Z"
+      }
+    ],
+    "name": "Household",
+    "description": "Linked accounts with a profile picker: each person keeps their own login; switch without passwords, with optional PINs. Created profiles, invites and preset pictures.",
+    "overview": "Households with a profile picker.",
+    "owner": "golfista",
+    "category": "General"
+  }
+]
