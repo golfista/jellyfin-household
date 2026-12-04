@@ -7,7 +7,7 @@
         "changelog": "Neutral merge label; README privacy section; licence in the zip.",
         "targetAbi": "12.4.0.0",
         "sourceUrl": "https://github.com/golfista/jellyfin-household/releases/download/v0.9.6.0/household_0.9.6.0.zip",
-        "checksum": "4460bc7b1da6539d099a174234d61291",
+        "checksum": "2f140ac6e830038ec88bbae1d9d26c97",
         "timestamp": "2026-12-04T23:22:11Z"
       },
       {
@@ -15,7 +15,7 @@
         "changelog": "First public release.",
         "targetAbi": "12.4.0.0",
         "sourceUrl": "https://github.com/golfista/jellyfin-household/releases/download/v0.9.5.0/household_0.9.5.0.zip",
-        "checksum": "d4ff9fa2b6a605fba9652c7cb38b06c6",
+        "checksum": "a9e15db1690ff40071f3f756f3254c68",
         "timestamp": "2026-12-04T23:12:23Z"
       }
     ],
