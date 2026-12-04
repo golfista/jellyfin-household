@@ -30,9 +30,25 @@ Requirements:
 
 Out of the box only server admins create households (Dashboard). "Anyone may create or join a household" is a setting.
 
-## Data
+## Privacy
 
-Stored in SQLite under Jellyfin's data folder (`household/`): households, members and their nicknames and order, open invites, PIN hashes (never the PIN) with a wrong-try counter, device keys for "skip PIN on this device", a household event log pruned after a year, and daily switch counts. Individual switches and wrong PINs are never logged. Household calls no outside service.
+Written for the server's admin: on your server you are the operator, and what Household keeps about your users is yours to explain to them.
+
+**Stored** in SQLite in Jellyfin's data folder (`household/household.db`):
+- households, their members, nicknames and order;
+- open invites (deleted when answered, or after 7 days);
+- PIN hashes (never the PIN itself) with a wrong-try counter;
+- device keys for "skip the PIN on this device", stored as hashes and dropped after 90 days unused;
+- a household-level event log (joined, left, renamed, PIN reset by an admin…), **pruned after a year**;
+- one server-wide count of profile switches per day.
+
+Individual switches and wrong PINs are never logged. Profile pictures are saved the way Jellyfin saves its own user pictures. Created profiles are real (hidden) Jellyfin accounts with a random password nobody sees.
+
+**Who sees what:** members of a household see each other's profile names, pictures and nicknames in the picker. Server admins see every household on the admin page. Nothing is visible to people outside the household.
+
+**Outside services:** none.
+
+**Deleting a person's data:** delete their Jellyfin account. Household then removes their membership, PIN, device keys, invites and the log entries about them, and passes the household admin role on if needed. A created profile with no sign-in of its own is deleted with its history when it leaves its household.
 
 ## Build from source
 
