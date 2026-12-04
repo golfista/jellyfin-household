@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Household</title>
+</head>
+<body>
+<div id="householdConfigPage" data-role="page" class="page type-interior pluginConfigurationPage" data-require="emby-input,emby-button,emby-select,emby-checkbox">
+  <div data-role="content">
+    <div class="content-primary">
+      <h2 class="sectionTitle">Household</h2>
+
+      <div class="verticalSection">
+        <h3>Settings</h3>
+        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="hh-open" /><span>Open to everyone (anyone can create or join a household)</span></label>
+        <label class="checkboxContainer"><input is="emby-checkbox" type="checkbox" id="hh-merge" /><span>Allow merging households (turn on only once cantv.us has published the merge wording)</span></label>
+        <div style="display:flex;gap:.6em;align-items:flex-end;flex-wrap:wrap">
+          <input is="emby-input" type="number" id="hh-hours" min="0" max="720" label="Computers remember the picked profile (hours)" style="width:8em" />
+          <input is="emby-input" type="number" id="hh-max" min="1" max="50" label="Profiles per household" style="width:8em" />
+          <input is="emby-input" type="text" id="hh-avdir" label="Profile pictures folder (empty = default)" style="min-width:22em" />
+          <button is="emby-button" type="button" class="raised button-submit emby-button" id="hh-save"><span>Save</span></button>
+        </div>
+      </div>
+
+      <div class="verticalSection">
+        <h3>Profile pictures</h3>
+        <div class="fieldDescription" id="hh-av-root"></div>
+        <div id="hh-av"></div>
+        <div style="display:flex;gap:.6em;flex-wrap:wrap;align-items:flex-end;margin-top:.6em">
+          <input is="emby-input" type="text" id="hh-av-new" label="New collection" style="min-width:14em" />
+          <button is="emby-button" type="button" class="raised button-submit emby-button" id="hh-av-add"><span>Add collection</span></button>
+        </div>
+      </div>
+
+      <div class="verticalSection">
+        <h3>New household</h3>
+        <div style="display:flex;gap:.6em;flex-wrap:wrap;align-items:flex-end">
+          <input is="emby-input" type="text" id="hh-new-name" label="Name" style="min-width:14em" />
+          <select is="emby-select" id="hh-new-owner" label="Household admin"></select>
+          <button is="emby-button" type="button" class="raised button-submit emby-button" id="hh-create"><span>Create</span></button>
+        </div>
+      </div>
+
+      <div class="verticalSection">
+        <h3>Households</h3>
+        <div id="hh-list"></div>
+      </div>
+
+      <div class="verticalSection">
+        <h3>Log</h3>
+        <div id="hh-log" style="font-size:.9em;opacity:.85"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      var page = document.querySelector('#householdConfigPage');
+      var $ = function (s) { return page.querySelector(s); };
+      var USERS = [], MERGE_ON = false;
+      function api(method, path, body) {
+        var opts = { method: method, headers: { Authorization: 'MediaBrowser Client="household-admin", Device="Web", DeviceId="' + ApiClient.deviceId() + '", Version="1", Token="' + ApiClient.accessToken() + '"' } };
+        if (body) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+        return fetch(ApiClient.getUrl(path), opts).then(function (r) {
+          if (r.status === 204) return null;
+          return r.json().then(function (d) { if (!r.ok) throw new Error(d.message || r.status); return d; });
+        });
+      }
+      function el(tag, attrs, kids) {
+        var e = document.createElement(tag);
+        Object.keys(attrs || {}).forEach(function (k) {
+          if (k === 'text') e.textContent = attrs[k];
+          else if (k === 'onclick') e.addEventListener('click', attrs[k]);
+          else e.setAttribute(k, attrs[k]);
+        });
+        (kids || []).forEach(function (c) { if (c) e.appendChild(typeof c === 'string' ? document.createTextNode(c) : c); });
+        return e;
+      }
+      function btn(text, fn, danger) {
+        return el('button', { is: 'emby-button', type: 'button', class: 'raised emby-button' + (danger ? ' button-delete' : ''), style: 'margin:.2em', onclick: fn }, [text]);
+      }
+      function err(e) { Dashboard.alert(e.message || String(e)); }
+      function userSelect(exclude) {
+        var s = el('select', { is: 'emby-select' });
+        USERS.filter(function (u) { return exclude.indexOf(u.userId) < 0; }).forEach(function (u) { s.appendChild(el('option', { value: u.userId, text: u.name })); });
+        return s;
+      }
+
+      function load() {
+        Dashboard.showLoadingMsg();
+        Promise.all([api('GET', 'household/admin/households'), api('GET', 'household/admin/log?limit=100')]).then(function (r) {
+          var taken = [];
+          r[0].forEach(function (h) { h.members.forEach(function (m) { taken.push(m.userId); }); });
+          var own = $('#hh-new-owner'); own.textContent = '';
+          USERS.filter(function (u) { return taken.indexOf(u.userId) < 0; }).forEach(function (u) { own.appendChild(el('option', { value: u.userId, text: u.name })); });
+
+          var list = $('#hh-list'); list.textContent = '';
+          if (!r[0].length) list.appendChild(el('div', { class: 'fieldDescription', text: 'No households yet.' }));
+          r[0].forEach(function (h) {
+            var box = el('div', { class: 'paperList', style: 'padding:.8em 1em;margin-bottom:1em' });
+            box.appendChild(el('h3', { style: 'margin:.2em 0' }, [h.name]));
+            h.members.forEach(function (m) {
+              box.appendChild(el('div', { style: 'display:flex;align-items:center;gap:.6em;flex-wrap:wrap' }, [
+                el('span', { style: 'min-width:10em' }, [m.name + (m.role === 'owner' ? ' (household admin)' : '') + (m.created ? (m.ownSignIn ? ' (created, own sign-in)' : ' (created profile)') : '')]),
+                el('span', { style: 'opacity:.7;min-width:5em' }, [m.hasPin ? 'PIN set' : 'no PIN']),
+                m.hasPin ? btn('Reset PIN', function () { api('DELETE', 'household/admin/pins/' + m.userId).then(load).catch(err); }) : null,
+                btn('Remove', function () { api('DELETE', 'household/admin/households/' + h.id + '/members/' + m.userId).then(load).catch(err); }, true)
+              ]));
+            });
+            h.invites.forEach(function (i) { box.appendChild(el('div', { style: 'opacity:.7' }, ['Invited: ' + i.to])); });
+            var add = userSelect(taken);
+            box.appendChild(el('div', { style: 'display:flex;align-items:center;gap:.6em;margin-top:.6em;flex-wrap:wrap' }, [
+              add,
+              btn('Add account', function () { if (add.value) api('POST', 'household/admin/households/' + h.id + '/members', { userId: add.value }).then(load).catch(err); }),
+              (function () {
+                var others = r[0].filter(function (x) { return x.id !== h.id; });
+                if (!others.length || !MERGE_ON) return null;
+                var into = el('select', { is: 'emby-select', style: 'max-width:14em' });
+                others.forEach(function (x) { into.appendChild(el('option', { value: String(x.id), text: x.name })); });
+                return el('span', { style: 'display:inline-flex;gap:.4em;align-items:center' }, [into, btn('Merge into', function () {
+                  var target = others.filter(function (x) { return String(x.id) === into.value; })[0];
+                  if (!target) return;
+                  var typed = prompt('Merging can\'t be undone. Every member of "' + h.name + '" moves into "' + target.name + '", which keeps its name and household admin; "' + h.name + '" is deleted. Type "' + h.name + '" to merge.');
+                  if (typed !== null && typed.trim() === h.name)
+                    api('POST', 'household/admin/households/' + h.id + '/merge', { intoId: target.id }).then(load).catch(err);
+                })]);
+              })(),
+              btn('Rename', function () { var n = prompt('New name', h.name); if (n) api('PUT', 'household/admin/households/' + h.id, { name: n }).then(load).catch(err); }),
+              btn('Delete household', function () { api('DELETE', 'household/admin/households/' + h.id).then(load).catch(err); }, true)
+            ]));
+            list.appendChild(box);
+          });
+
+          var log = $('#hh-log'); log.textContent = '';
+          r[1].forEach(function (e) {
+            log.appendChild(el('div', {}, [new Date(e.at).toLocaleString() + ' · ' + e.actor + ' · ' + e.action.replace(/_/g, ' ') + (e.target ? ' · ' + e.target : '')]));
+          });
+        }).catch(err).then(function () { Dashboard.hideLoadingMsg(); });
+      }
+
+      // ---- profile pictures (0.7.9): folders on the server, settings per folder
+      function toB64(file) {
+        // Square crop, at most 512 px; PNG keeps transparency, JPEG when the PNG would be too big.
+        return new Promise(function (resolve, reject) {
+          var url = URL.createObjectURL(file), im = new Image();
+          im.onload = function () {
+            var sz = Math.min(im.naturalWidth, im.naturalHeight), n = Math.min(512, sz), c = document.createElement('canvas');
+            c.width = c.height = n;
+            c.getContext('2d').drawImage(im, (im.naturalWidth - sz) / 2, (im.naturalHeight - sz) / 2, sz, sz, 0, 0, n, n);
+            URL.revokeObjectURL(url);
+            var d = c.toDataURL('image/png');
+            if (d.length > 2.6e6) d = c.toDataURL('image/jpeg', 0.9);
+            resolve(d.split(',')[1]);
+          };
+          im.onerror = function () { URL.revokeObjectURL(url); reject(new Error('Not a picture: ' + file.name)); };
+          im.src = url;
+        });
+      }
+      function loadAvatars() {
+        return api('GET', 'household/admin/avatars').then(function (r) {
+          $('#hh-av-root').textContent = 'Folder on the server: ' + r.root + '. Every subfolder is a collection; pictures (JPEG, PNG, WebP) dropped in show up within a minute.';
+          var box = $('#hh-av'); box.textContent = '';
+          r.collections.forEach(function (c, i) {
+            var card = el('div', { class: 'paperList', style: 'padding:.8em 1em;margin-bottom:1em' });
+            var name = el('input', { type: 'text', class: 'emby-input', maxlength: '40', value: c.name, style: 'min-width:14em' });
+            var def = el('input', { type: 'checkbox', style: 'width:1.2em;height:1.2em;margin:0 .5em 0 0;accent-color:#00a4dc' });
+            def.checked = !!c.defaults;
+            def.addEventListener('change', function () { api('PUT', 'household/admin/avatars/' + encodeURIComponent(c.id), { defaults: def.checked }).then(loadAvatars).catch(err); });
+            card.appendChild(el('div', { style: 'display:flex;gap:.6em;align-items:flex-end;flex-wrap:wrap' }, [
+              el('div', {}, [el('label', { class: 'inputLabel', style: 'display:block;margin-bottom:.3em', text: 'Name (folder "' + c.folder + '")' }), name]),
+              btn('Save name', function () { api('PUT', 'household/admin/avatars/' + encodeURIComponent(c.id), { name: name.value }).then(loadAvatars).catch(err); }),
+              btn('▲', function () { api('PUT', 'household/admin/avatars/' + encodeURIComponent(c.id), { move: -1 }).then(loadAvatars).catch(err); }),
+              btn('▼', function () { api('PUT', 'household/admin/avatars/' + encodeURIComponent(c.id), { move: 1 }).then(loadAvatars).catch(err); }),
+              c.builtin ? null : btn('Delete collection', function () {
+                if (confirm('Delete "' + c.name + '" and its ' + c.images.length + ' pictures from the server?')) api('DELETE', 'household/admin/avatars/' + encodeURIComponent(c.id)).then(loadAvatars).catch(err);
+              }, true)
+            ]));
+            card.appendChild(el('label', { style: 'display:flex;align-items:center;margin:.8em 0;cursor:pointer' }, [def, el('span', { text: 'Used for new profiles (a random picture from these)' })]));
+            var grid = el('div', { style: 'display:flex;flex-wrap:wrap;gap:12px;margin:.4em 0' });
+            c.images.forEach(function (im) {
+              var file = im.id.slice(im.id.indexOf('/') + 1);
+              grid.appendChild(el('div', { style: 'position:relative;width:72px;height:72px' }, [
+                el('img', { src: ApiClient.getUrl(im.url), alt: file, title: file, style: 'width:72px;height:72px;border-radius:50%;object-fit:cover;background:#222' }),
+                el('button', { type: 'button', title: 'Delete ' + file, style: 'position:absolute;top:-4px;right:-4px;width:24px;height:24px;border-radius:50%;border:0;background:#c62828;color:#fff;cursor:pointer;font-size:14px;line-height:24px;padding:0',
+                  onclick: function () { if (confirm('Delete ' + file + ' from the server?')) api('DELETE', 'household/admin/avatars/' + encodeURIComponent(c.id) + '/images/' + encodeURIComponent(file)).then(loadAvatars).catch(err); } }, ['×'])
+              ]));
+            });
+            if (!c.images.length) grid.appendChild(el('div', { class: 'fieldDescription', text: 'No pictures yet.' }));
+            card.appendChild(grid);
+            var input = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', multiple: 'multiple', style: 'display:none' });
+            input.addEventListener('change', function () {
+              var files = Array.prototype.slice.call(input.files || []);
+              if (!files.length) return;
+              Dashboard.showLoadingMsg();
+              files.reduce(function (chain, f) {
+                return chain.then(function () { return toB64(f).then(function (data) { return api('POST', 'household/admin/avatars/' + encodeURIComponent(c.id) + '/images', { data: data }); }); });
+              }, Promise.resolve()).catch(err).then(function () { Dashboard.hideLoadingMsg(); loadAvatars(); });
+            });
+            card.appendChild(input);
+            card.appendChild(btn('Add pictures', function () { input.value = ''; input.click(); }));
+            box.appendChild(card);
+          });
+        }).catch(err);
+      }
+      $('#hh-av-add').addEventListener('click', function () {
+        var n = $('#hh-av-new').value.trim(); if (!n) return;
+        api('POST', 'household/admin/avatars', { name: n }).then(function () { $('#hh-av-new').value = ''; loadAvatars(); }).catch(err);
+      });
+
+      $('#hh-create').addEventListener('click', function () {
+        var name = $('#hh-new-name').value.trim(), owner = $('#hh-new-owner').value;
+        if (!name || !owner) return;
+        api('POST', 'household/admin/households', { name: name, ownerUserId: owner }).then(function () { $('#hh-new-name').value = ''; load(); }).catch(err);
+      });
+
+      var PLUGIN = '77b3f852-ba1f-457e-b489-5ae6c15bd790';
+      function loadSettings() {
+        return ApiClient.getPluginConfiguration(PLUGIN).then(function (c) {
+          $('#hh-open').checked = !!c.OpenToEveryone;
+          $('#hh-merge').checked = !!c.MergeEnabled;
+          MERGE_ON = !!c.MergeEnabled;
+          $('#hh-hours').value = c.WebRememberHours == null ? 24 : c.WebRememberHours;
+          $('#hh-max').value = c.MaxProfiles == null ? 10 : c.MaxProfiles;
+          $('#hh-avdir').value = c.AvatarFolder || '';
+        });
+      }
+      $('#hh-save').addEventListener('click', function () {
+        ApiClient.getPluginConfiguration(PLUGIN).then(function (c) {
+          c.OpenToEveryone = $('#hh-open').checked;
+          c.MergeEnabled = $('#hh-merge').checked;
+          MERGE_ON = c.MergeEnabled;
+          c.WebRememberHours = Math.max(0, Math.min(720, parseInt($('#hh-hours').value, 10) || 24));
+          c.MaxProfiles = Math.max(1, Math.min(50, parseInt($('#hh-max').value, 10) || 10));
+          c.AvatarFolder = $('#hh-avdir').value.trim();
+          return ApiClient.updatePluginConfiguration(PLUGIN, c);
+        }).then(function (r) { Dashboard.processPluginConfigurationUpdateResult(r); loadAvatars(); }).catch(err);
+      });
+
+      page.addEventListener('pageshow', function () {
+        loadSettings().catch(err);
+        loadAvatars();
+        api('GET', 'household/admin/users').then(function (u) { USERS = u || []; load(); }).catch(err);
+      });
+    })();
+  </script>
+</div>
+</body>
+</html>
